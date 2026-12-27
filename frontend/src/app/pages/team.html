@@ -1,0 +1,123 @@
+<div class="page-head">
+  <h1>Team</h1>
+  <button type="button" class="button primary" (click)="show('add')"><app-icon name="plus" />Add person</button>
+</div>
+@if (pageError()) { <p class="form-error" role="alert">{{ pageError() }}</p> }
+
+@if (people(); as people) {
+  <div class="card table-wrap" tabindex="0" role="region" aria-label="Team">
+    <table class="stack">
+      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="num">Open tasks</th><th>Account</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        @for (person of people; track person.id) {
+          <tr>
+            <th scope="row"><span class="person"><app-avatar [name]="person.name" />{{ person.name }}</span></th>
+            <td data-label="Email">{{ person.email }}</td>
+            <td data-label="Role">{{ roleNames[person.role] }}@if (isAdmin() && person.manager; as manager) { <small class="team-of">{{ manager.name }}'s team</small> }</td>
+            <td class="num" data-label="Open tasks">{{ person.role === 'developer' ? person.openTasks : '–' }}</td>
+            <td data-label="Account"><span class="badge" [class.on-time]="person.active && !person.mustChangePassword" [class.late]="person.active && person.mustChangePassword">{{ !person.active ? 'Switched off' : person.mustChangePassword ? 'First login due' : 'Active' }}</span></td>
+            <td class="row-actions">
+              @if (isAdmin() && person.role === 'developer') {
+                <button type="button" class="link" [attr.aria-label]="'Move ' + person.name" (click)="show('move', person)">Move</button>
+              }
+              @if (isAdmin() && hasTeam(person)) {
+                <button type="button" class="link" [attr.aria-label]="'Hand over the team of ' + person.name" (click)="show('hand-over', person)">Hand over</button>
+              }
+              @if (person.id !== me()?.id) {
+                @if (person.active) {
+                  <button type="button" class="link" [attr.aria-label]="'Reset password for ' + person.name" (click)="show('reset', person)">Reset password</button>
+                  <button type="button" class="link danger-text" [attr.aria-label]="'Switch off ' + person.name" (click)="show('switch-off', person)">Switch off</button>
+                } @else {
+                  <button type="button" class="link" [attr.aria-label]="'Switch on ' + person.name" (click)="switchOn(person)">Switch on</button>
+                }
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (!pageError()) { <p class="hint">Loading…</p> }
+
+@switch (open()) {
+  @case ('add') {
+    <app-dialog heading="Add person" (closed)="open.set(null)">
+      <form (ngSubmit)="add()">
+        <label for="name">Name</label>
+        <input id="name" name="name" autocomplete="off" required maxlength="80" [(ngModel)]="form.name" />
+        <app-form-error [error]="error()" field="name" />
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="off" required [(ngModel)]="form.email" />
+        <app-form-error [error]="error()" field="email" />
+        @if (isAdmin()) {
+          <label for="role">Role</label>
+          <select id="role" name="role" [(ngModel)]="form.role">
+            <option value="developer">Developer</option>
+            <option value="manager">Manager</option>
+          </select>
+          @if (form.role === 'developer') {
+            <app-lead-select label="Their manager" [people]="people() ?? []" [(value)]="form.managerId" />
+            <app-form-error [error]="error()" field="managerId" />
+          }
+        }
+        <label for="password">Temporary password</label>
+        <input id="password" name="password" autocomplete="off" required aria-describedby="password-hint" [(ngModel)]="form.password" />
+        <p class="hint" id="password-hint">At least 8 characters. Pass it on yourself; they choose their own at first login.</p>
+        <app-form-error [error]="error()" field="password" />
+        <app-form-error [error]="error()" />
+        <div class="dialog-actions">
+          <button type="button" class="button" (click)="open.set(null)">Cancel</button>
+          <button class="button primary" [disabled]="busy()">Add person</button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+  @case ('reset') {
+    <app-dialog [heading]="'Reset password for ' + selected()!.name" (closed)="open.set(null)">
+      <form (ngSubmit)="reset()">
+        <label for="password">Temporary password</label>
+        <input id="password" name="password" autocomplete="off" required aria-describedby="password-hint" [(ngModel)]="form.password" />
+        <p class="hint" id="password-hint">At least 8 characters. They are logged out now and choose their own at next login.</p>
+        <app-form-error [error]="error()" field="password" />
+        <app-form-error [error]="error()" />
+        <div class="dialog-actions">
+          <button type="button" class="button" (click)="open.set(null)">Cancel</button>
+          <button class="button primary" [disabled]="busy()">Reset password</button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+  @case ('move') {
+    <app-dialog [heading]="'Move ' + selected()!.name" (closed)="open.set(null)">
+      <form (ngSubmit)="move()">
+        <p class="hint">Their finished tasks stay in the old team's reports.</p>
+        <app-lead-select label="New manager" [people]="people() ?? []" [except]="selected()!.manager?.id" [(value)]="form.managerId" />
+        <app-form-error [error]="error()" field="managerId" />
+        <app-form-error [error]="error()" />
+        <div class="dialog-actions">
+          <button type="button" class="button" (click)="open.set(null)">Cancel</button>
+          <button class="button primary" [disabled]="busy()">Move developer</button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+  @case ('hand-over') {
+    <app-dialog [heading]="'Hand over the team of ' + selected()!.name" (closed)="open.set(null)">
+      <form (ngSubmit)="handOver()">
+        <p class="hint">All of their developers and sprints move to the manager you choose, with every task and result.</p>
+        <app-lead-select label="New manager" [people]="people() ?? []" [except]="selected()!.id" [(value)]="form.managerId" />
+        <app-form-error [error]="error()" field="managerId" />
+        <app-form-error [error]="error()" />
+        <div class="dialog-actions">
+          <button type="button" class="button" (click)="open.set(null)">Cancel</button>
+          <button class="button primary" [disabled]="busy()">Hand over team</button>
+        </div>
+      </form>
+    </app-dialog>
+  }
+  @case ('switch-off') {
+    <app-confirm-dialog [heading]="'Switch off ' + selected()!.name + '?'" action="Switch off" [run]="switchOff"
+      [message]="'They can no longer log in. Their results stay in the reports.' + (selected()!.openTasks ? ' They still have ' + selected()!.openTasks + ' open ' + (selected()!.openTasks === 1 ? 'task' : 'tasks') + ' to reassign.' : '') + (selected()!.role === 'manager' ? ' Hand over their team first if someone else should run it.' : '')"
+      (closed)="open.set(null)" (confirmed)="switchedOff()" />
+  }
+}

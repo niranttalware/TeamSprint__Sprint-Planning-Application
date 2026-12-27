@@ -1,0 +1,75 @@
+<p class="back"><a routerLink="/sprints"><app-icon name="back" />All sprints</a></p>
+@if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+
+@if (sprint(); as sprint) {
+  <div class="page-head">
+    <div>
+      <h1>{{ sprint.name }}</h1>
+      <p class="hint meta"><app-icon name="calendar" />{{ sprint.startDate | date: 'd MMM' }} to {{ sprint.endDate | date: 'd MMM y' }}, {{ sprint.totalDays }} working days</p>
+      @if (isAdmin()) { <p class="hint meta"><app-icon name="team" />{{ sprint.manager.name }}'s team</p> }
+      @if (sprint.goal) { <p class="goal">{{ sprint.goal }}</p> }
+    </div>
+    <div class="actions">
+      <button type="button" class="button" (click)="open.set('edit-sprint')">Edit sprint</button>
+      <button type="button" class="button danger-text" (click)="open.set('delete-sprint')">Delete sprint</button>
+      @if (activeDevelopers().length) { <button type="button" class="button primary" (click)="show('task')"><app-icon name="plus" />New task</button> }
+    </div>
+  </div>
+
+  @if (!activeDevelopers().length) {
+    <section class="card empty"><h2>Add a developer first</h2><p>Every task belongs to a developer. <a routerLink="/team">Go to Team</a> to add one.</p></section>
+  } @else if (!tasks().length) {
+    <section class="card empty"><h2>No tasks in this sprint</h2><p>Add a task and assign it to a developer.</p></section>
+  }
+
+  @if (tasks().length) {
+    <div class="card sprint-progress">
+      <p><strong>{{ doneCount() }} of {{ tasks().length }}</strong> tasks done</p>
+      <div class="meter" role="img" [attr.aria-label]="donePercent() + '% of tasks done'"><span [style.width.%]="donePercent()"></span></div>
+      @if (sprint.phase === 'active') { <p class="hint">Working day {{ sprint.daysUsed }} of {{ sprint.totalDays }}</p> }
+    </div>
+    <div class="card table-wrap" tabindex="0" role="region" aria-label="Tasks in this sprint">
+      <table class="stack">
+        <thead>
+          <tr>
+            <th class="num">No.</th><th>Task</th><th>Developer</th><th>Status</th><th>Due</th><th>Timing</th>
+            <th class="num">Planned</th><th class="num">Actual</th><th><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (task of tasks(); track task.id) {
+            <tr>
+              <td class="num" data-label="No.">{{ task.taskNo }}</td>
+              <th scope="row">{{ task.title }}</th>
+              <td data-label="Developer"><span class="person"><app-avatar [name]="task.assignee.name" />{{ task.assignee.name }}</span></td>
+              <td data-label="Status"><app-status-pill [status]="task.status" /></td>
+              <td class="date" data-label="Due">{{ task.plannedEndDate | date: 'd MMM' }}</td>
+              <td data-label="Timing"><app-timing-badge [timing]="task.timing" /></td>
+              <td class="num" data-label="Planned">{{ task.plannedHours }}h</td>
+              <td class="num" data-label="Actual">{{ task.actualHours === null ? '–' : task.actualHours + 'h' }}</td>
+              <td class="row-actions one-line">
+                <button type="button" class="link" [attr.aria-label]="'Edit ' + task.title" (click)="show('task', task)">Edit</button>
+                <button type="button" class="link danger-text" [attr.aria-label]="'Delete ' + task.title" (click)="show('delete-task', task)">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @switch (open()) {
+    @case ('edit-sprint') { <app-sprint-form [sprint]="sprint" (closed)="open.set(null)" (saved)="sprintSaved($event)" /> }
+    @case ('task') { <app-task-form [sprint]="sprint" [developers]="choices()" [task]="selected()" (closed)="open.set(null)" (saved)="taskSaved()" /> }
+    @case ('delete-sprint') {
+      <app-confirm-dialog heading="Delete this sprint?" action="Delete sprint" [run]="deleteSprint"
+        [message]="sprint.name + ' and its ' + tasks().length + (tasks().length === 1 ? ' task' : ' tasks') + ' will be removed for good, including their hours in the reports.'"
+        (closed)="open.set(null)" (confirmed)="sprintDeleted()" />
+    }
+    @case ('delete-task') {
+      <app-confirm-dialog heading="Delete this task?" action="Delete task" [run]="deleteTask"
+        [message]="selected()!.title + ' will be removed for good, including its hours in the reports.'"
+        (closed)="open.set(null)" (confirmed)="taskDeleted()" />
+    }
+  }
+} @else if (!error()) { <p class="hint">Loading…</p> }

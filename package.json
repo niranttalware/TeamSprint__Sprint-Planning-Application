@@ -1,0 +1,17 @@
+{
+  "name": "team-sprint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plan sprints, assign tasks and compare planned with actual results.",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "concurrently -k -n api,web -c blue,green \"npm --prefix backend run dev\" \"npm --prefix frontend start\"",
+    "sample-data": "npm --prefix backend run sample-data",
+    "test": "npm --prefix backend test",
+    "build": "npm --prefix frontend run build",
+    "start:prod": "npm --prefix backend start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}

@@ -1,0 +1,118 @@
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    @if (sprint(); as sprint) { <p class="hint meta"><app-icon name="calendar" />{{ sprint.startDate | date: 'd MMM' }} to {{ sprint.endDate | date: 'd MMM y' }}</p> }
+  </div>
+  @if (sprints()?.length) {
+    <div class="filters">
+    @if (leads().length > 1) {
+      <div class="filter">
+        <label for="team">Team</label>
+        <select id="team" [ngModel]="teamId()" (ngModelChange)="showTeam($event)">
+          <option value="">All teams</option>
+          @for (lead of leads(); track lead.id) { <option [value]="lead.id">{{ lead.name }}</option> }
+        </select>
+      </div>
+    }
+    <div class="filter">
+      <label for="sprint">Sprint</label>
+      <select id="sprint" [ngModel]="sprintId()" (ngModelChange)="show($event)">
+        @for (sprint of shownSprints(); track sprint.id) { <option [value]="sprint.id">{{ sprint.name }}{{ leads().length > 1 && !teamId() ? ' (' + sprint.manager.name + ')' : '' }}</option> }
+        <option value="">All sprints</option>
+      </select>
+    </div>
+    </div>
+  }
+</div>
+
+@if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+
+@if (sprints()?.length === 0) {
+  <section class="card empty">
+    <h2>Three steps to your first report</h2>
+    <ol>
+      <li><a routerLink="/team">{{ isAdmin() ? 'Add your managers and developers' : 'Add your developers' }}</a></li>
+      <li><a routerLink="/sprints">Create a sprint</a></li>
+      <li>Open the sprint and assign tasks</li>
+    </ol>
+  </section>
+} @else if (report(); as report) {
+  <div [class.refreshing]="loading()">
+    @if (report.totals.total === 0) {
+      <section class="card empty">
+        <h2>No tasks yet</h2>
+        @if (sprint(); as sprint) { <p><a [routerLink]="['/sprints', sprint.id]">Open {{ sprint.name }}</a> to add the first one.</p> }
+      </section>
+    } @else {
+      <dl class="stats">
+        <div><dt><app-icon name="check" />Tasks done</dt><dd>{{ report.totals.done }} <small>of {{ report.totals.total }}</small></dd></div>
+        <div [class.alarm]="report.totals.overdue"><dt><app-icon name="alert" />Overdue now</dt><dd>{{ report.totals.overdue }}</dd></div>
+        <div><dt><app-icon name="calendar" />Finished on time</dt><dd>{{ report.totals.onTime }} <small>of {{ report.totals.done }}</small></dd></div>
+        <div><dt><app-icon name="clock" />Hours against plan</dt><dd>{{ report.totals.differencePercent | difference }}</dd></div>
+      </dl>
+
+      <div class="columns">
+      <section class="card">
+        <h2>Progress</h2>
+        <app-status-bar [summary]="report.totals" />
+        @if (sprint(); as sprint) {
+          @if (sprint.phase === 'active') {
+            <p class="hint">
+              Working day {{ sprint.daysUsed }} of {{ sprint.totalDays }}: {{ percent(sprint.daysUsed, sprint.totalDays) }}% of the time used,
+              {{ percent(report.totals.done, report.totals.total) }}% of tasks done.
+            </p>
+          } @else {
+            <p class="hint">This sprint {{ sprint.phase === 'finished' ? 'ended on ' : 'starts on ' }}{{ (sprint.phase === 'finished' ? sprint.endDate : sprint.startDate) | date: 'd MMM y' }}.</p>
+          }
+        }
+      </section>
+
+      <section class="card">
+        <h2>Overdue tasks</h2>
+        @if (report.overdueTasks.length) {
+          <ul class="plain-list">
+            @for (task of report.overdueTasks; track task.id) {
+              <li>
+                <a [routerLink]="['/sprints', task.sprint.id]">{{ task.title }}</a>
+                <span class="hint">{{ task.assignee.name }}, due {{ task.plannedEndDate | date: 'd MMM y' }}</span>
+                <app-timing-badge [timing]="task.timing" />
+              </li>
+            }
+          </ul>
+        } @else { <p class="hint">Nothing is overdue.</p> }
+      </section>
+      </div>
+
+      <section class="card">
+        <h2>Planned and actual hours</h2>
+        @if (report.totals.done) {
+          <p class="hint">Finished tasks only, by developer</p>
+          <app-hours-chart [items]="report.developers" />
+        } @else { <p class="hint">Appears once the first task is done.</p> }
+      </section>
+
+      <section class="card">
+        <h2>By developer</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Results by developer">
+          <table class="stack">
+            <thead>
+              <tr>
+                <th>Developer</th><th class="num">Tasks</th><th class="num">Done</th><th class="num">On time</th><th class="num">Late</th>
+                <th class="num">Overdue</th><th class="num">Planned hours</th><th class="num">Actual hours</th><th class="num">Difference</th><th class="num">Hours still open</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of report.developers; track row.id) {
+                <tr>
+                  <th scope="row"><span class="person"><app-avatar [name]="row.name" />{{ row.name }}</span></th><td class="num" data-label="Tasks">{{ row.total }}</td><td class="num" data-label="Done">{{ row.done }}</td><td class="num" data-label="On time">{{ row.onTime }}</td><td class="num" data-label="Late">{{ row.late }}</td>
+                  <td class="num" data-label="Overdue">{{ row.overdue }}</td><td class="num" data-label="Planned hours">{{ row.plannedHours }}</td><td class="num" data-label="Actual hours">{{ row.actualHours }}</td><td class="num" data-label="Difference">{{ row.differencePercent | difference }}</td><td class="num" data-label="Hours still open">{{ row.openPlannedHours }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">Planned, actual and difference cover finished tasks. Hours still open are the planned hours of unfinished ones.</p>
+      </section>
+    }
+  </div>
+} @else if (!error()) { <p class="hint">Loading…</p> }
